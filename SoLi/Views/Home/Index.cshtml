@@ -1,0 +1,176 @@
+﻿@{
+    ViewData["Title"] = "Algoritmul Bancher";
+}
+
+<h1>Algoritmul Bancher</h1>
+<p><strong>X = 7 procese, Y = 10 resurse</strong></p>
+<hr />
+
+<h2>Teste</h2>
+<div>
+    <button onclick="runTest('stable')">Test StableState</button>
+    <button onclick="runTest('unstable')">Test UnstableState</button>
+    <button onclick="runTest('sync')">Test SyncManager</button>
+    <button onclick="runTest('all')">Rulează Toate Testele</button>
+</div>
+
+<hr />
+
+<h2>Simulare cu Fire de Execuție</h2>
+<div>
+    <label>Delay (ms): <input type="number" id="delay" value="300" min="50" max="2000" /></label>
+    <br /><br />
+    <button onclick="runSimulation('stable')">Simulare Stare Stabilă (Safe)</button>
+    <button onclick="runSimulation('unstable')">Simulare Stare Nestabilă (Deadlock)</button>
+</div>
+
+<hr />
+
+<h2>Vizualizare Matrici</h2>
+<div>
+    <button onclick="showInfo('stable')">Afișează Matrici Stare Stabilă</button>
+    <button onclick="showInfo('unstable')">Afișează Matrici Stare Nestabilă</button>
+</div>
+
+<hr />
+
+<h2>Rezultate</h2>
+<div id="loading" style="display:none; color: blue;">Se încarcă...</div>
+<pre id="output" style="background-color: #f4f4f4; padding: 10px; border: 1px solid #ccc; max-height: 600px; overflow-y: auto; white-space: pre-wrap;"></pre>
+
+<script>
+    const outputDiv = document.getElementById('output');
+    const loadingDiv = document.getElementById('loading');
+
+    function showLoading(show) {
+        loadingDiv.style.display = show ? 'block' : 'none';
+    }
+
+    function displayResult(data) {
+        if (typeof data === 'string') {
+            outputDiv.textContent = data;
+        } else {
+            outputDiv.textContent = JSON.stringify(data, null, 2);
+        }
+    }
+
+    function displayError(error) {
+        outputDiv.textContent = 'EROARE: ' + error;
+        outputDiv.style.color = 'red';
+    }
+
+    async function runTest(type) {
+        showLoading(true);
+        outputDiv.style.color = 'black';
+        try {
+            const response = await fetch(`/api/banker/test/${type}`);
+            const data = await response.json();
+            
+            let output = '';
+            let allPassed = false;
+            
+            if (type === 'all') {
+                // Format special pentru toate testele
+                output = `=== TOATE TESTELE ===\n`;
+                output += `Rezultat General: ${data.allTestsPassed ? 'TOATE AU TRECUT' : 'UNELE AU EȘUAT'}\n\n`;
+                
+                data.results.forEach(result => {
+                    output += `--- ${result.testName} ---\n`;
+                    output += `Rezultat: ${result.passed ? 'PASSED' : 'FAILED'}\n`;
+                    output += result.output + '\n\n';
+                });
+                
+                allPassed = data.allTestsPassed;
+            } else {
+                // Format pentru test individual
+                output = `=== ${data.testName} ===\n`;
+                output += `Rezultat: ${data.passed ? 'PASSED' : 'FAILED'}\n\n`;
+                output += data.output;
+                allPassed = data.passed;
+            }
+            
+            displayResult(output);
+            outputDiv.style.color = allPassed ? 'green' : 'red';
+        } catch (error) {
+            displayError(error.message);
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    async function runSimulation(type) {
+        const delay = document.getElementById('delay').value;
+        showLoading(true);
+        outputDiv.style.color = 'black';
+        outputDiv.textContent = 'Se rulează simularea cu fire de execuție...\nAceasta poate dura câteva secunde.';
+        
+        try {
+            const response = await fetch(`/api/banker/simulate/${type}?delay=${delay}`, {
+                method: 'POST'
+            });
+            const data = await response.json();
+            
+            let output = `=== SIMULARE ${data.stateType.toUpperCase()} ===\n`;
+            output += `Rezultat: ${data.success ? 'STARE SIGURĂ' : 'DEADLOCK DETECTAT'}\n`;
+            if (data.safeSequence.length > 0) {
+                output += `Secvența safe: <${data.safeSequence.join(', ')}>\n`;
+            }
+            output += `\n--- Matrici ---\n${data.matrices}\n`;
+            output += `--- Log-uri Fire de Execuție ---\n`;
+            data.logs.forEach(log => {
+                output += log + '\n';
+            });
+            
+            displayResult(output);
+            outputDiv.style.color = data.success ? 'green' : 'orange';
+        } catch (error) {
+            displayError(error.message);
+        } finally {
+            showLoading(false);
+        }
+    }
+
+    async function showInfo(type) {
+        showLoading(true);
+        outputDiv.style.color = 'black';
+        try {
+            const response = await fetch(`/api/banker/info/${type}`);
+            const data = await response.json();
+            
+            let output = `=== INFORMAȚII STARE ${type.toUpperCase()} ===\n`;
+            output += `Procese: ${data.processCount}\n`;
+            output += `Resurse: ${data.resourceCount}\n`;
+            output += `Stare: ${data.isSafe ? 'SIGURĂ (Safe)' : 'NESIGURĂ (Unsafe)'}\n`;
+            if (data.safeSequence.length > 0) {
+                output += `Secvența safe: <${data.safeSequence.join(', ')}>\n`;
+            }
+            output += `\n--- Available ---\n[${data.available.join(', ')}]\n`;
+            
+            output += `\n--- Allocation ---\n`;
+            data.allocation.forEach((row, i) => {
+                output += `P${i}: [${row.join(', ')}]\n`;
+            });
+            
+            output += `\n--- Max ---\n`;
+            data.max.forEach((row, i) => {
+                output += `P${i}: [${row.join(', ')}]\n`;
+            });
+            
+            output += `\n--- Need ---\n`;
+            data.need.forEach((row, i) => {
+                output += `P${i}: [${row.join(', ')}]\n`;
+            });
+            
+            output += `\n--- Pași Algoritm ---\n`;
+            data.steps.forEach(step => {
+                output += step + '\n';
+            });
+            
+            displayResult(output);
+        } catch (error) {
+            displayError(error.message);
+        } finally {
+            showLoading(false);
+        }
+    }
+</script>
