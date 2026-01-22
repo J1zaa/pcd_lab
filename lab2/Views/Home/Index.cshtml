@@ -1,0 +1,117 @@
+﻿@{
+    ViewData["Title"] = "Producător-Consumator";
+}
+
+<h1>Laborator 2: Problema Producător-Consumator</h1>
+
+<div>
+    <h3>Parametri:</h3>
+    <ul>
+        <li><strong>X = 2</strong> producători</li>
+        <li><strong>Y = 4</strong> consumatori</li>
+        <li><strong>Z = 47</strong> obiecte total</li>
+        <li><strong>D = 7</strong> capacitate depozit</li>
+        <li><strong>Tip obiecte:</strong> Numere impare</li>
+        <li><strong>Producție:</strong> 2 obiecte de fiecare dată</li>
+        <li><strong>Consum:</strong> 2 obiecte de fiecare dată</li>
+    </ul>
+</div>
+
+<div>
+    <button id="btnStart" onclick="startSimulation()">Start</button>
+    <button id="btnStop" onclick="stopSimulation()" disabled>Stop</button>
+    <button id="btnClear" onclick="clearLogs()">Curăță Log</button>
+</div>
+
+<div style="margin-top: 10px;">
+    <strong>Status:</strong> <span id="status">Oprit</span> |
+    <strong>Produse:</strong> <span id="produced">0</span> |
+    <strong>Consumate:</strong> <span id="consumed">0</span>
+</div>
+
+<h3>Jurnal de activitate:</h3>
+<div id="logContainer" style="height: 500px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; font-family: monospace; font-size: 12px; background-color: #f9f9f9;">
+</div>
+
+<script>
+    let pollingInterval = null;
+    let logIndex = 0;
+
+    async function startSimulation() {
+        try {
+            const response = await fetch('/api/producerconsumer/start', { method: 'POST' });
+            const data = await response.json();
+            
+            if (response.ok) {
+                document.getElementById('btnStart').disabled = true;
+                document.getElementById('btnStop').disabled = false;
+                document.getElementById('status').textContent = 'Rulează...';
+                logIndex = 0;
+                document.getElementById('logContainer').innerHTML = '';
+                startPolling();
+            } else {
+                alert(data.message);
+            }
+        } catch (error) {
+            console.error('Eroare:', error);
+        }
+    }
+
+    async function stopSimulation() {
+        try {
+            const response = await fetch('/api/producerconsumer/stop', { method: 'POST' });
+            const data = await response.json();
+            
+            if (response.ok) {
+                document.getElementById('status').textContent = 'Oprit';
+            }
+        } catch (error) {
+            console.error('Eroare:', error);
+        }
+    }
+
+    function clearLogs() {
+        document.getElementById('logContainer').innerHTML = '';
+        logIndex = 0;
+    }
+
+    function startPolling() {
+        if (pollingInterval) clearInterval(pollingInterval);
+        
+        pollingInterval = setInterval(async () => {
+            try {
+                const logsResponse = await fetch(`/api/producerconsumer/logs?fromIndex=${logIndex}`);
+                const logsData = await logsResponse.json();
+                
+                if (logsData.logs && logsData.logs.length > 0) {
+                    const logContainer = document.getElementById('logContainer');
+                    logsData.logs.forEach(log => {
+                        const div = document.createElement('div');
+                        div.textContent = log;
+                        
+                        
+                        logContainer.appendChild(div);
+                    });
+                    logContainer.scrollTop = logContainer.scrollHeight;
+                    logIndex = logsData.totalCount;
+                }
+
+                const statusResponse = await fetch('/api/producerconsumer/status');
+                const statusData = await statusResponse.json();
+                
+                document.getElementById('produced').textContent = statusData.producedCount;
+                document.getElementById('consumed').textContent = statusData.consumedCount;
+                
+                if (!statusData.isRunning) {
+                    document.getElementById('btnStart').disabled = false;
+                    document.getElementById('btnStop').disabled = true;
+                    document.getElementById('status').textContent = 'Terminat';
+                    clearInterval(pollingInterval);
+                    pollingInterval = null;
+                }
+            } catch (error) {
+                console.error('Eroare polling:', error);
+            }
+        }, 200);
+    }
+</script>
