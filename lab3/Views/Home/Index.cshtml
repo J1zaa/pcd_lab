@@ -1,0 +1,188 @@
+﻿@{
+    ViewData["Title"] = "Lab 3 - Cititori si Scriitori";
+}
+
+<div>
+    <h1>Lab 3 - Problema Cititori-Scriitori</h1>
+    <p><strong>Parametri:</strong> X = 7 scriitori, Y = 12 cititori, Z = 9 carti</p>
+    <p>Toti scriitorii scriu Z carti. Fiecare cititor citeste Z carti.</p>
+    <p>Sincronizare prin <code>ReaderWriterLockSlim</code></p>
+    <hr />
+
+    <div>
+        <button id="btnStart" onclick="startSimulation()">Porneste Simularea</button>
+        <button id="btnStop" onclick="stopSimulation()">Opreste</button>
+        @* <button id="btnReset" onclick="resetSimulation()">🔄 Reseteaza</button>
+        <button onclick="refreshStatus()">🔃 Actualizeaza</button> *@
+    </div>
+
+    <hr />
+
+    <div>
+        <h2>Status Simulare</h2>
+        <p id="statusText">Se incarca...</p>
+        <p><strong>Carti in biblioteca:</strong> <span id="bookCount">0</span></p>
+        <p><strong>Timp start:</strong> <span id="startTime">-</span></p>
+        <p><strong>Timp sfarsit:</strong> <span id="endTime">-</span></p>
+    </div>
+
+    <hr />
+
+    <div>
+        <h2>Scriitori (X = 7)</h2>
+        <table border="1" cellpadding="5">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nume</th>
+                    <th>Carti Scrise</th>
+                    <th>Total</th>
+                    <th>Progres</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="writersTable">
+            </tbody>
+        </table>
+    </div>
+
+    <hr />
+
+    <div>
+        <h2>Cititori (Y = 12)</h2>
+        <table border="1" cellpadding="5">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nume</th>
+                    <th>Carti Citite</th>
+                    <th>Total</th>
+                    <th>Progres</th>
+                    <th>Status</th>
+                </tr>
+            </thead>
+            <tbody id="readersTable">
+            </tbody>
+        </table>
+    </div>
+
+    <hr />
+
+    <div>
+        <h2>Log Activitati</h2>
+@*         <div><input type="checkbox" id="autoScroll" checked> Auto-scroll</div> *@
+        <div id="logContainer" style="height: 300px; overflow-y: auto; border: 1px solid #ccc; padding: 10px; font-family: monospace; font-size: 12px; background: #f9f9f9;">
+        </div>
+    </div>
+</div>
+
+<script>
+    let intervalId = null;
+
+    async function startSimulation() {
+        try {
+            const response = await fetch('/api/library/start', { method: 'POST' });
+            const data = await response.json();
+            alert(data.message);
+            startAutoRefresh();
+        } catch (error) {
+            alert('Eroare: ' + error.message);
+        }
+    }
+
+    async function stopSimulation() {
+        try {
+            const response = await fetch('/api/library/stop', { method: 'POST' });
+            const data = await response.json();
+            alert(data.message);
+            stopAutoRefresh();
+            refreshStatus();
+        } catch (error) {
+            alert('Eroare: ' + error.message);
+        }
+    }
+
+    async function resetSimulation() {
+        try {
+            const response = await fetch('/api/library/reset', { method: 'POST' });
+            const data = await response.json();
+            alert(data.message);
+            stopAutoRefresh();
+            refreshStatus();
+        } catch (error) {
+            alert('Eroare: ' + error.message);
+        }
+    }
+
+    async function refreshStatus() {
+        try {
+            const response = await fetch('/api/library/status');
+            const data = await response.json();
+            updateUI(data);
+        } catch (error) {
+            console.error('Eroare la actualizare:', error);
+        }
+    }
+
+    function updateUI(data) {
+
+        document.getElementById('statusText').textContent = data.isRunning ? 'Simularea ruleaza...' : 'Simularea nu ruleaza';
+        document.getElementById('bookCount').textContent = data.totalBooks;
+        document.getElementById('startTime').textContent = data.startTime ? new Date(data.startTime).toLocaleTimeString() : '-';
+        document.getElementById('endTime').textContent = data.endTime ? new Date(data.endTime).toLocaleTimeString() : '-';
+
+        document.getElementById('btnStart').disabled = data.isRunning;
+        document.getElementById('btnStop').disabled = !data.isRunning;
+
+        const writersHtml = data.writersStatus.map(w => `
+            <tr>
+                <td>${w.id}</td>
+                <td>${w.name}</td>
+                <td>${w.booksWritten}</td>
+                <td>${w.booksToWrite}</td>
+                <td>${Math.round((w.booksWritten / w.booksToWrite) * 100)}%</td>
+                <td>${w.isWorking ? 'Scrie...' : 'Terminat'}</td>
+            </tr>
+        `).join('');
+        document.getElementById('writersTable').innerHTML = writersHtml;
+
+        const readersHtml = data.readersStatus.map(r => `
+            <tr>
+                <td>${r.id}</td>
+                <td>${r.name}</td>
+                <td>${r.booksRead}</td>
+                <td>${r.booksToRead}</td>
+                <td>${Math.round((r.booksRead / r.booksToRead) * 100)}%</td>
+                <td>${r.isWorking ? 'Citeste...' : 'Terminat'}</td>
+            </tr>
+        `).join('');
+        document.getElementById('readersTable').innerHTML = readersHtml;
+
+        const logContainer = document.getElementById('logContainer');
+        logContainer.innerHTML = data.log.map(l => `<div>${l}</div>`).join('');
+        
+        if (document.getElementById('autoScroll').checked) {
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+
+        if (!data.isRunning && intervalId) {
+            stopAutoRefresh();
+        }
+    }
+
+    function startAutoRefresh() {
+        if (intervalId) return;
+        intervalId = setInterval(refreshStatus, 500);
+    }
+
+    function stopAutoRefresh() {
+        if (intervalId) {
+            clearInterval(intervalId);
+            intervalId = null;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        refreshStatus();
+    });
+</script>

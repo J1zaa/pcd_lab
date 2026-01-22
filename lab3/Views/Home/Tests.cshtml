@@ -1,0 +1,86 @@
+@{
+    ViewData["Title"] = "Teste";
+}
+
+<div>
+    <h1>Teste pentru Clase</h1>
+    <p>Aceasta pagina ruleaza testele unitare pentru fiecare clasa.</p>
+    <hr />
+
+    <!-- Butoane pentru teste -->
+    <div>
+        <button onclick="runTest('book')">Test Book</button>
+        <button onclick="runTest('library')">Test Library</button>
+        <button onclick="runTest('writer')">Test Writer</button>
+        <button onclick="runTest('reader')">Test Reader</button>
+        <button onclick="runAllTests()">Ruleaza Toate Testele</button>
+    </div>
+
+    <hr />
+
+    <!-- Rezultate -->
+    <div id="results">
+        <p>Apasa un buton pentru a rula testele.</p>
+    </div>
+</div>
+
+<script>
+    // Ruleaza un test specific
+    async function runTest(testName) {
+        const resultsDiv = document.getElementById('results');
+        resultsDiv.innerHTML = '<p>Se ruleaza testele...</p>';
+
+        try {
+            const response = await fetch(`/api/test/${testName}`);
+            const data = await response.json();
+            displayResult(testName, data);
+        } catch (error) {
+            resultsDiv.innerHTML = `<p style="color: red;">Eroare: ${error.message}</p>`;
+        }
+    }
+
+    // Ruleaza toate testele
+    async function runAllTests() {
+        const resultsDiv = document.getElementById('results');
+        resultsDiv.innerHTML = '<p>Se ruleaza toate testele...</p>';
+
+        try {
+            const response = await fetch('/api/test/all');
+            const data = await response.json();
+            
+            let html = '<h2>Rezultate Toate Testele</h2>';
+            
+            data.forEach(item => {
+                const passed = item.result.passed;
+                const color = passed ? 'green' : 'red';
+                const icon = passed ? '✅' : '❌';
+                
+                html += `<div style="margin: 20px 0; padding: 10px; border: 1px solid ${color};">`;
+                html += `<h3>${icon} Clasa: ${item.className}</h3>`;
+                html += `<pre style="background: #f5f5f5; padding: 10px; overflow-x: auto;">`;
+                html += item.result.results.join('\n');
+                html += `</pre></div>`;
+            });
+            
+            resultsDiv.innerHTML = html;
+        } catch (error) {
+            resultsDiv.innerHTML = `<p style="color: red;">Eroare: ${error.message}</p>`;
+        }
+    }
+
+    // Afiseaza rezultatul unui test
+    function displayResult(testName, data) {
+        const resultsDiv = document.getElementById('results');
+        const passed = data.passed;
+        const color = passed ? 'green' : 'red';
+        const icon = passed ? '✅' : '❌';
+
+        let html = `<div style="margin: 20px 0; padding: 10px; border: 1px solid ${color};">`;
+        html += `<h2>${icon} Test: ${testName.toUpperCase()}</h2>`;
+        html += `<pre style="background: #f5f5f5; padding: 10px; overflow-x: auto;">`;
+        html += data.results.join('\n');
+        html += `</pre></div>`;
+
+        resultsDiv.innerHTML = html;
+    }
+</script>
