@@ -1,0 +1,168 @@
+﻿@{
+    ViewData["Title"] = "Laborator Timere C#";
+}
+
+<h2>Laborator: Timere în C#</h2>
+<p>Demonstrarea utilizării clasei Timer în diferite moduri</p>
+
+<hr>
+
+<div>
+    <h4>1. Timer cu Interval (reacționează după un interval de timp)</h4>
+    <p><small>Setează un interval în milisecunde și timerul va reacționa o singură dată după acel interval.</small></p>
+    <input type="number" id="intervalMs" value="3000" min="100" step="100"> ms
+    <button onclick="startIntervalTimer()">Pornește</button>
+    <button onclick="stopIntervalTimer()">Oprește</button>
+</div>
+
+<hr>
+
+<div>
+    <h4>2. Timer pentru Timp Specific (reacționează la o anumită oră)</h4>
+    <p><small>Setează o oră și timerul va reacționa exact la acea oră. Ora curentă: <span id="currentTime"></span></small></p>
+    <input type="time" id="specificTime" step="1"> 
+    <button onclick="startSpecificTimeTimer()">Pornește</button>
+    <button onclick="stopSpecificTimeTimer()">Oprește</button>
+    <button onclick="setTimeIn10Seconds()">Setează +10 secunde</button>
+</div>
+
+<hr>
+
+<div>
+    <h4>3. Timer Periodic (reacționează cu o perioadă indicată)</h4>
+    <p><small>Timerul va reacționa repetat la fiecare perioadă specificată.</small></p>
+    <input type="number" id="periodicMs" value="2000" min="100" step="100"> ms
+    <button onclick="startPeriodicTimer()">Pornește</button>
+    <button onclick="stopPeriodicTimer()">Oprește</button>
+</div>
+
+<hr>
+
+<div>
+    <h4>4. Timer cu Clasă Anonimă (Lambda Expression)</h4>
+    <input type="number" id="anonymousMs" value="1500" min="100" step="100"> ms
+    <button onclick="startAnonymousTimer()">Pornește</button>
+    <button onclick="stopAnonymousTimer()">Oprește</button>
+</div>
+
+<hr>
+
+<div>
+    <button onclick="stopAllTimers()"><b>Oprește Toate Timerele</b></button>
+    <button onclick="clearMessages()">Șterge Mesajele</button>
+    <button onclick="refreshMessages()">Actualizează Manual</button>
+</div>
+
+<hr>
+
+<h4>Log Mesaje:</h4>
+<div id="messagesContainer" style="border: 1px solid #ccc; padding: 10px; height: 300px; overflow-y: auto; font-family: monospace; background-color: #f9f9f9;">
+    <em>Se încarcă...</em>
+</div>
+
+<script>
+    let autoRefresh = setInterval(refreshMessages, 500);
+
+    setInterval(function() {
+        document.getElementById('currentTime').textContent = new Date().toLocaleTimeString('ro-RO');
+    }, 1000);
+
+    function refreshMessages() {
+        fetch('/api/timer/messages')
+            .then(response => response.json())
+            .then(messages => {
+                const container = document.getElementById('messagesContainer');
+                if (messages.length === 0) {
+                    container.innerHTML = '<em>Nu sunt mesaje.</em>';
+                } else {
+                    container.innerHTML = messages.map(m => '<div>' + m + '</div>').join('');
+                    container.scrollTop = container.scrollHeight;
+                }
+            });
+    }
+
+    function clearMessages() {
+        fetch('/api/timer/clear', { method: 'POST' })
+            .then(() => refreshMessages());
+    }
+
+    function startIntervalTimer() {
+        const ms = parseInt(document.getElementById('intervalMs').value);
+        fetch('/api/timer/interval/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(ms)
+        }).then(() => refreshMessages());
+    }
+
+    function stopIntervalTimer() {
+        fetch('/api/timer/interval/stop', { method: 'POST' })
+            .then(() => refreshMessages());
+    }
+
+    function startSpecificTimeTimer() {
+        let time = document.getElementById('specificTime').value;
+        if (!time) {
+            alert('Selectați o oră!');
+            return;
+        }
+        if (time.split(':').length === 2) {
+            time = time + ':00';
+        }
+        fetch('/api/timer/specific/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(time)
+        }).then(() => refreshMessages());
+    }
+
+    function stopSpecificTimeTimer() {
+        fetch('/api/timer/specific/stop', { method: 'POST' })
+            .then(() => refreshMessages());
+    }
+
+    function setTimeIn10Seconds() {
+        const now = new Date();
+        now.setSeconds(now.getSeconds() + 10);
+        const hours = String(now.getHours()).padStart(2, '0');
+        const minutes = String(now.getMinutes()).padStart(2, '0');
+        const seconds = String(now.getSeconds()).padStart(2, '0');
+        document.getElementById('specificTime').value = hours + ':' + minutes;
+        alert('Ora setată la ' + hours + ':' + minutes + ':' + seconds + ' (peste ~10 secunde)');
+    }
+
+    function startPeriodicTimer() {
+        const ms = parseInt(document.getElementById('periodicMs').value);
+        fetch('/api/timer/periodic/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(ms)
+        }).then(() => refreshMessages());
+    }
+
+    function stopPeriodicTimer() {
+        fetch('/api/timer/periodic/stop', { method: 'POST' })
+            .then(() => refreshMessages());
+    }
+
+    function startAnonymousTimer() {
+        const ms = parseInt(document.getElementById('anonymousMs').value);
+        fetch('/api/timer/anonymous/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(ms)
+        }).then(() => refreshMessages());
+    }
+
+    function stopAnonymousTimer() {
+        fetch('/api/timer/anonymous/stop', { method: 'POST' })
+            .then(() => refreshMessages());
+    }
+
+    function stopAllTimers() {
+        fetch('/api/timer/stopall', { method: 'POST' })
+            .then(() => refreshMessages());
+    }
+
+    refreshMessages();
+</script>
