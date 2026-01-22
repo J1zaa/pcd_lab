@@ -1,0 +1,135 @@
+@{
+    ViewData["Title"] = "Animația scenelor cu thread-uri";
+}
+
+<h2>Lucrare de Laborator: Animația scenelor cu ajutorul thread-urilor</h2>
+
+<p><strong>Scopul:</strong> Demonstrarea utilizării thread-urilor pentru animație în timp ce interfața utilizator rămâne responsivă.</p>
+
+<hr />
+
+<!-- Secțiunea pentru controlul animației -->
+<div>
+    <h3>1. Controlul Thread-urilor</h3>
+    <p>Alegeți metoda de creare a thread-ului:</p>
+    
+    <button type="button" onclick="startAnimation('StartWithThread')">
+        Pornește cu Thread (clasa Thread)
+    </button>
+    
+    <button type="button" onclick="startAnimation('StartWithRunnable')">
+        Pornește cu Runnable (delegate)
+    </button>
+    
+    <button type="button" onclick="startAnimation('StartWithTask')">
+        Pornește cu Task (background)
+    </button>
+    
+    <button type="button" onclick="stopAnimation()">
+        Oprește Animația
+    </button>
+</div>
+
+<hr />
+
+<!-- Secțiunea pentru afișarea imaginilor -->
+<div>
+    <h3>2. Image Loader (animația)</h3>
+    <p>Status: <span id="status">Oprit</span></p>
+    <p>Metoda: <span id="method">-</span></p>
+    <p>Imaginea curentă: <span id="imageIndex">0</span></p>
+    
+    <div style="border: 2px solid black; width: 320px; height: 240px; display: flex; align-items: center; justify-content: center;">
+        <img id="animationImage" src="/images/img1.svg" alt="Imagine animată" style="max-width: 300px; max-height: 220px;" />
+    </div>
+    
+    <p><small>Thread info: <span id="threadInfo">-</span></small></p>
+</div>
+
+<hr />
+
+<!-- TextArea pentru demonstrarea responsivității UI -->
+<div>
+    <h3>3. TextArea (demonstrează că UI rămâne responsiv)</h3>
+    <p>Scrieți text mai jos în timp ce animația rulează. Aceasta demonstrează că firul UI nu este blocat de thread-ul de animație:</p>
+    
+    <textarea id="userTextArea" rows="5" cols="50" placeholder="Scrieți text aici în timp ce animația rulează..."></textarea>
+    
+    <p><small>Număr caractere: <span id="charCount">0</span></small></p>
+</div>
+
+<hr />
+
+<!-- Explicații teoretice -->
+<div>
+    <h3>Tipuri de fire de execuție demonstrate:</h3>
+    <ul>
+        <li><strong>Firul de execuție inițial</strong> - codul care încarcă pagina</li>
+        <li><strong>Firul UI (Event Dispatch)</strong> - gestionează evenimentele utilizatorului (click butoane, scriere text)</li>
+        <li><strong>Firele background</strong> - execută animația fără a bloca interfața</li>
+    </ul>
+</div>
+
+<script>
+    let pollingInterval = null;
+    let currentMethod = '-';
+
+    // Funcție pentru pornirea animației
+    function startAnimation(action) {
+        fetch('/Animation/' + action, {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('status').innerText = 'Rulează';
+            currentMethod = data.method;
+            document.getElementById('method').innerText = data.method;
+            
+            // Pornește polling-ul pentru actualizarea imaginii
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+            }
+            pollingInterval = setInterval(updateImage, 500);
+        });
+    }
+
+    // Funcție pentru oprirea animației
+    function stopAnimation() {
+        fetch('/Animation/Stop', {
+            method: 'POST'
+        })
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('status').innerText = 'Oprit';
+            
+            if (pollingInterval) {
+                clearInterval(pollingInterval);
+                pollingInterval = null;
+            }
+        });
+    }
+
+    // Funcție pentru actualizarea imaginii (polling)
+    function updateImage() {
+        fetch('/Animation/GetCurrentImage')
+        .then(response => response.json())
+        .then(data => {
+            document.getElementById('animationImage').src = '/images/' + data.image;
+            document.getElementById('imageIndex').innerText = data.index + 1;
+            document.getElementById('threadInfo').innerText = data.threadInfo;
+            
+            if (!data.isRunning) {
+                document.getElementById('status').innerText = 'Oprit';
+                if (pollingInterval) {
+                    clearInterval(pollingInterval);
+                    pollingInterval = null;
+                }
+            }
+        });
+    }
+
+    // Contorizarea caracterelor în TextArea
+    document.getElementById('userTextArea').addEventListener('input', function() {
+        document.getElementById('charCount').innerText = this.value.length;
+    });
+</script>
