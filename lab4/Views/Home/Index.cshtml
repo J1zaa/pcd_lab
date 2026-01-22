@@ -1,0 +1,251 @@
+﻿@{
+    ViewData["Title"] = "Cina Filozofilor";
+}
+
+<h2>Problema Cinei Filozofilor (n = 227)</h2>
+
+<div>
+    <h3>Control Simulare</h3>
+    <div>
+        <label>Număr filozofi:</label>
+        <input type="number" id="philosopherCount" value="227" min="2" max="500" />
+        <button id="btnStart" onclick="startSimulation()">Pornește</button>
+        <button id="btnStop" onclick="stopSimulation()">Oprește</button>
+        <button id="btnTest" onclick="runTests()">Rulează Teste</button>
+    </div>
+    <p id="statusMessage"></p>
+</div>
+
+<hr />
+
+<div>
+    <h3>Status Simulare</h3>
+    <div id="simulationStatus">
+        <p>Nicio simulare pornită</p>
+    </div>
+</div>
+
+<hr />
+
+<div>
+    <h3>Statistici Filozofi (primii 20)</h3>
+    <div>
+        <label>Pagina:</label>
+        <input type="number" id="pageStart" value="0" min="0" />
+        <button onclick="loadStats()">Încarcă</button>
+    </div>
+    <table border="1" id="philosophersTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Nume</th>
+                <th>Stare</th>
+                <th>Mese Servite</th>
+                <th>Perioade Gândire</th>
+            </tr>
+        </thead>
+        <tbody id="philosophersBody">
+        </tbody>
+    </table>
+    <div id="summaryStats"></div>
+</div>
+
+<hr />
+
+<div>
+    <h3>Log-uri Recente</h3>
+    <button onclick="loadLogs()">Reîncarcă Log-uri</button>
+    <div id="logsContainer" style="max-height: 300px; overflow-y: auto; background-color: #f0f0f0; padding: 10px; font-family: monospace; font-size: 12px;">
+    </div>
+</div>
+
+<hr />
+
+<div>
+    <h3>Rezultate Teste</h3>
+    <div id="testResults"></div>
+</div>
+
+<script>
+    let refreshInterval = null;
+
+    async function startSimulation() {
+        const count = document.getElementById('philosopherCount').value;
+        try {
+            const response = await fetch(`/api/philosophers/start?count=${count}`, { method: 'POST' });
+            const data = await response.json();
+            
+            if (response.ok) {
+                document.getElementById('statusMessage').innerText = data.message;
+                document.getElementById('btnStart').disabled = true;
+                document.getElementById('btnStop').disabled = false;
+                
+                // Pornește refresh automat
+                refreshInterval = setInterval(() => {
+                    loadStatus();
+                    loadStats();
+                }, 1000);
+            } else {
+                document.getElementById('statusMessage').innerText = 'Eroare: ' + data.message;
+            }
+        } catch (e) {
+            document.getElementById('statusMessage').innerText = 'Eroare: ' + e.message;
+        }
+    }
+
+    async function stopSimulation() {
+        try {
+            const response = await fetch('/api/philosophers/stop', { method: 'POST' });
+            const data = await response.json();
+            
+            document.getElementById('statusMessage').innerText = data.message;
+            document.getElementById('btnStart').disabled = false;
+            document.getElementById('btnStop').disabled = true;
+            
+            // Oprește refresh automat
+            if (refreshInterval) {
+                clearInterval(refreshInterval);
+                refreshInterval = null;
+            }
+            
+            // Încarcă datele finale
+            loadStats();
+            loadLogs();
+        } catch (e) {
+            document.getElementById('statusMessage').innerText = 'Eroare: ' + e.message;
+        }
+    }
+
+    async function loadStatus() {
+        try {
+            const response = await fetch('/api/philosophers/status');
+            const data = await response.json();
+            
+            let html = '';
+            if (data.isRunning) {
+                html = `<p><strong>Simularea rulează</strong></p>`;
+                html += `<p>Număr filozofi: ${data.numberOfPhilosophers}</p>`;
+                html += `<p>Fișier log: ${data.logFile}</p>`;
+                
+                // Contorizare stări
+                let eating = 0, thinking = 0, hungry = 0;
+                if (data.philosophers) {
+                    data.philosophers.forEach(p => {
+                        if (p.state === 'Eating') eating++;
+                        else if (p.state === 'Thinking') thinking++;
+                        else hungry++;
+                    });
+                }
+                html += `<p>Mănâncă: ${eating} | Gândesc: ${thinking} | Înfometați: ${hungry}</p>`;
+            } else {
+                html = `<p>Simularea NU rulează</p>`;
+            }
+            
+            document.getElementById('simulationStatus').innerHTML = html;
+        } catch (e) {
+            console.error('Eroare la încărcarea statusului:', e);
+        }
+    }
+
+    async function loadStats() {
+        const start = document.getElementById('pageStart').value || 0;
+        try {
+            const response = await fetch(`/api/philosophers/stats?start=${start}&count=20`);
+            const data = await response.json();
+            
+            let tbody = '';
+            if (data.philosophers && data.philosophers.length > 0) {
+                data.philosophers.forEach(p => {
+                    let stateColor = '';
+                    if (p.state === 'Eating') stateColor = 'background-color: #90EE90;';
+                    else if (p.state === 'Hungry') stateColor = 'background-color: #FFB6C1;';
+                    else stateColor = 'background-color: #ADD8E6;';
+                    
+                    tbody += `<tr style="${stateColor}">
+                        <td>${p.id}</td>
+                        <td>${p.name}</td>
+                        <td>${p.state}</td>
+                        <td>${p.mealsEaten}</td>
+                        <td>${p.thinkingCount}</td>
+                    </tr>`;
+                });
+            } else {
+                tbody = '<tr><td colspan="5">Nicio dată disponibilă</td></tr>';
+            }
+            
+            document.getElementById('philosophersBody').innerHTML = tbody;
+            
+            // Sumar
+            if (data.summary) {
+                document.getElementById('summaryStats').innerHTML = 
+                    `<p>Total filozofi: ${data.total} | ` +
+                    `Total mese: ${data.summary.totalMeals} | ` +
+                    `Media: ${data.summary.averageMeals.toFixed(2)} | ` +
+                    `Min: ${data.summary.minMeals} | Max: ${data.summary.maxMeals}</p>`;
+            }
+        } catch (e) {
+            console.error('Eroare la încărcarea statisticilor:', e);
+        }
+    }
+
+    async function loadLogs() {
+        try {
+            const response = await fetch('/api/philosophers/logs?count=50');
+            const data = await response.json();
+            
+            let html = '';
+            if (data.logs && data.logs.length > 0) {
+                data.logs.forEach(log => {
+                    html += `<div>${escapeHtml(log)}</div>`;
+                });
+            } else {
+                html = '<div>Nicio intrare în log</div>';
+            }
+            
+            document.getElementById('logsContainer').innerHTML = html;
+        } catch (e) {
+            console.error('Eroare la încărcarea log-urilor:', e);
+        }
+    }
+
+    async function runTests() {
+        document.getElementById('testResults').innerHTML = '<p>Se rulează testele...</p>';
+        try {
+            const response = await fetch('/api/philosophers/test', { method: 'POST' });
+            const data = await response.json();
+            
+            let html = '';
+            if (data.success) {
+                html = '<p style="color: green;"><strong>TOATE TESTELE AU TRECUT!</strong></p>';
+            } else {
+                html = '<p style="color: red;"><strong>UNELE TESTE AU EȘUAT!</strong></p>';
+            }
+            
+            html += `<p>Total: ${data.totalTests} | Trecute: ${data.passed} | Eșuate: ${data.failed}</p>`;
+            html += `<p>Durată: ${data.duration}</p>`;
+            html += `<p>Fișier log teste: ${data.logFile}</p>`;
+            
+            if (data.summary) {
+                html += '<ul>';
+                data.summary.forEach(s => {
+                    html += `<li>${s}</li>`;
+                });
+                html += '</ul>';
+            }
+            
+            document.getElementById('testResults').innerHTML = html;
+        } catch (e) {
+            document.getElementById('testResults').innerHTML = '<p style="color: red;">Eroare: ' + e.message + '</p>';
+        }
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.innerText = text;
+        return div.innerHTML;
+    }
+
+    // Încarcă statusul inițial
+    loadStatus();
+    loadStats();
+</script>
